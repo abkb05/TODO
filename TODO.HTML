@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Beautiful TODO App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background: linear-gradient(135deg, #c3ecfa, #f9e3f1);
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    .todo-item:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+  <!-- Main Card -->
+  <div class="w-full max-w-xl bg-white rounded-3xl shadow-lg p-6 border border-gray-100">
+    <header class="mb-6 text-center">
+      <h1 class="text-3xl font-bold text-indigo-700">My TODOs</h1>
+      <p class="text-sm text-gray-500">Organize your tasks beautifully ✨</p>
+    </header>
+
+    <!-- Add Form -->
+    <form id="addForm" class="flex gap-2 mb-4">
+      <input id="title" class="flex-1 border border-gray-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400" placeholder="Add a new todo..." autocomplete="off" />
+      <button class="bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-2 rounded-xl shadow">Add</button>
+    </form>
+
+    <!-- Filter + Count -->
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex gap-2">
+        <button data-filter="all" class="filter-btn px-3 py-1 rounded-lg border border-gray-300 hover:bg-indigo-50">All</button>
+        <button data-filter="active" class="filter-btn px-3 py-1 rounded-lg border border-gray-300 hover:bg-indigo-50">Active</button>
+        <button data-filter="completed" class="filter-btn px-3 py-1 rounded-lg border border-gray-300 hover:bg-indigo-50">Completed</button>
+      </div>
+      <div class="text-sm text-gray-600" id="count">0 items</div>
+    </div>
+
+    <!-- Todo List -->
+    <ul id="list" class="space-y-2 mb-4"></ul>
+
+    <!-- Actions -->
+    <div class="flex items-center justify-between">
+      <div class="flex gap-2">
+        <button id="clearCompleted" class="px-3 py-1 border border-gray-300 rounded-lg text-sm hover:bg-red-50">Clear completed</button>
+        <button id="exportBtn" class="px-3 py-1 border border-gray-300 rounded-lg text-sm hover:bg-green-50">Export JSON</button>
+        <label class="px-3 py-1 border border-gray-300 rounded-lg text-sm hover:bg-blue-50 cursor-pointer">
+          Import
+          <input id="importFile" type="file" accept="application/json" class="hidden">
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="mt-6 text-gray-600 text-sm">
+    Developed by <span class="font-semibold text-indigo-700">Abdulkhaliq Bhatti</span> © 2025
+  </footer>
+
+<script>
+const STORAGE_KEY = 'simple_todos_v1';
+let todos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+let filter = 'all';
+
+const listEl = document.getElementById('list');
+const countEl = document.getElementById('count');
+const titleInput = document.getElementById('title');
+const addForm = document.getElementById('addForm');
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+}
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function render() {
+  let visible = todos.slice();
+  if (filter === 'active') visible = visible.filter(t => !t.completed);
+  if (filter === 'completed') visible = visible.filter(t => t.completed);
+  visible.sort((a,b) => (a.completed - b.completed) || (b.createdAt - a.createdAt));
+  listEl.innerHTML = visible.map(todoToHtml).join('') || '<li class="text-gray-400 text-center">No todos yet.</li>';
+  countEl.textContent = `${todos.filter(t => !t.completed).length} item${todos.filter(t => !t.completed).length !== 1 ? 's' : ''} left`;
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.classList.toggle('bg-indigo-100', btn.dataset.filter === filter);
+  });
+}
+
+function todoToHtml(t){
+  const checked = t.completed ? 'checked' : '';
+  const titleClass = t.completed ? 'line-through text-gray-400' : '';
+  return `
+    <li class="todo-item flex items-center justify-between p-3 border border-gray-200 rounded-xl transition-all" data-id="${t.id}">
+      <div class="flex items-center gap-3">
+        <input class="todo-checkbox w-4 h-4" type="checkbox" ${checked}>
+        <span class="todo-title ${titleClass}">${escapeHtml(t.title)}</span>
+      </div>
+      <div class="flex gap-2">
+        <button class="edit-btn text-sm px-3 py-1 border border-gray-300 rounded-lg hover:bg-yellow-50">Edit</button>
+        <button class="delete-btn text-sm px-3 py-1 border border-gray-300 rounded-lg hover:bg-red-50">Delete</button>
+      </div>
+    </li>`;
+}
+
+function escapeHtml(str){
+  const d = document.createElement('div');
+  d.appendChild(document.createTextNode(str));
+  return d.innerHTML;
+}
+
+addForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const value = titleInput.value.trim();
+  if (!value) return;
+  todos.push({ id: uid(), title: value, completed: false, createdAt: Date.now() });
+  save();
+  titleInput.value = '';
+  render();
+});
+
+listEl.addEventListener('click', (e) => {
+  const li = e.target.closest('li[data-id]');
+  if (!li) return;
+  const id = li.dataset.id;
+  const todoIndex = todos.findIndex(t => t.id === id);
+  if (e.target.matches('.delete-btn')) {
+    if (!confirm('Delete this todo?')) return;
+    todos.splice(todoIndex, 1);
+    save();
+    render();
+    return;
+  }
+  if (e.target.matches('.edit-btn')) {
+    const old = todos[todoIndex].title;
+    const newTitle = prompt('Edit todo', old);
+    if (newTitle === null) return;
+    const trimmed = newTitle.trim();
+    if (!trimmed) return alert('Title cannot be empty');
+    todos[todoIndex].title = trimmed;
+    save();
+    render();
+    return;
+  }
+  if (e.target.matches('.todo-checkbox')) {
+    todos[todoIndex].completed = e.target.checked;
+    save();
+    render();
+    return;
+  }
+});
+
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    filter = btn.dataset.filter;
+    render();
+  });
+});
+
+document.getElementById('clearCompleted').addEventListener('click', () => {
+  if (!confirm('Remove all completed todos?')) return;
+  todos = todos.filter(t => !t.completed);
+  save();
+  render();
+});
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+  const dataStr = JSON.stringify(todos, null, 2);
+  const blob = new Blob([dataStr], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'todos.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('importFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const text = await f.text();
+    const parsed = JSON.parse(text);
+    if (!Array.isArray(parsed)) throw new Error('Invalid file');
+    const existingIds = new Set(todos.map(t => t.id));
+    for (const item of parsed) {
+      if (!item.id) item.id = uid();
+      if (existingIds.has(item.id)) item.id = uid();
+      todos.push({
+        id: item.id,
+        title: (item.title || '').toString(),
+        completed: !!item.completed,
+        createdAt: item.createdAt ? Number(item.createdAt) : Date.now()
+      });
+    }
+    save();
+    render();
+    e.target.value = '';
+  } catch (err) {
+    alert('Failed to import: ' + err.message);
+  }
+});
+
+render();
+</script>
+</body>
+</html>
